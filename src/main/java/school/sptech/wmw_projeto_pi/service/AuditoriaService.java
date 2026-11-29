@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import school.sptech.wmw_projeto_pi.config.AuditoriaContexto;
 import school.sptech.wmw_projeto_pi.config.AuditoriaContexto.DadosContexto;
+import school.sptech.wmw_projeto_pi.dto.auditoria.AuditoriaResponseDto;
 import school.sptech.wmw_projeto_pi.entity.Auditoria;
 import school.sptech.wmw_projeto_pi.entity.Usuario;
 import school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum;
@@ -15,7 +16,9 @@ import school.sptech.wmw_projeto_pi.repository.AuditoriaRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class AuditoriaService {
@@ -33,6 +36,29 @@ public class AuditoriaService {
     public AuditoriaService(AuditoriaRepository auditoriaRepository, JsonMapper jsonMapper) {
         this.auditoriaRepository = auditoriaRepository;
         this.jsonMapper = jsonMapper;
+    }
+
+    public List<Auditoria> buscarComFiltros(
+            String busca,
+            LocalDate data,
+            CategoriaAuditoriaEnum categoria,
+            Integer usuarioId
+    ) {
+        LocalDateTime dataInicio = null;
+        LocalDateTime dataFim = null;
+
+        if (data != null) {
+            dataInicio = data.atStartOfDay();
+            dataFim = data.plusDays(1).atStartOfDay();
+        }
+
+        return auditoriaRepository.buscarComFiltros(
+                dataInicio,
+                dataFim,
+                usuarioId,
+                categoria,
+                busca == null || busca.isBlank() ? null : busca.trim()
+        );
     }
 
     /**
