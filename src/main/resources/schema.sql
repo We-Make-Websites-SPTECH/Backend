@@ -284,6 +284,33 @@ CREATE TABLE alerta_estoque_baixo (
     CONSTRAINT fk_alerta_insumo FOREIGN KEY (insumo_id) REFERENCES insumo (id)
 );
 
+-- Trilha de auditoria append-only: quem fez o quê, quando e com quais valores.
+CREATE TABLE auditoria (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    data_hora DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+
+    usuario_id INT NOT NULL,
+    usuario_email VARCHAR(255) NOT NULL,
+    usuario_nome VARCHAR(45) NOT NULL,
+
+    categoria VARCHAR(32) NOT NULL,
+    acao VARCHAR(32) NOT NULL,
+    entidade VARCHAR(64) NULL,
+    entidade_id VARCHAR(64) NULL,
+
+    descricao VARCHAR(255) NOT NULL,
+    dados_anteriores TEXT NULL,
+    dados_novos TEXT NULL,
+    campos_alterados VARCHAR(255) NULL,
+
+    origem VARCHAR(16) NOT NULL DEFAULT 'API',
+    resultado VARCHAR(16) NOT NULL DEFAULT 'SUCESSO',
+    motivo_falha VARCHAR(255) NULL,
+
+    CONSTRAINT chk_aud_resultado CHECK (resultado IN ('SUCESSO','FALHA')),
+    CONSTRAINT fk_aud_usuario FOREIGN KEY (usuario_id) REFERENCES usuario (id)
+);
+
 -- Índices para consultas por vínculos, período e estado das operações.
 CREATE INDEX idx_permissao_cargo_cargo ON permissao_cargo (cargo_id);
 CREATE INDEX idx_permissao_cargo_permissao ON permissao_cargo (permissao_id);
@@ -301,3 +328,7 @@ CREATE INDEX idx_usuario_cargo_cargo ON usuario_cargo (cargo_id);
 CREATE INDEX idx_alerta_insumo ON alerta_estoque_baixo (insumo_id);
 CREATE INDEX idx_importacao_historico ON importacao (status, id);
 CREATE INDEX idx_il_resultado ON importacao_linha (importacao_id, status);
+CREATE INDEX idx_aud_data ON auditoria (data_hora);
+CREATE INDEX idx_aud_usuario_data ON auditoria (usuario_id, data_hora);
+CREATE INDEX idx_aud_categoria_data ON auditoria (categoria, data_hora);
+CREATE INDEX idx_aud_entidade ON auditoria (entidade, entidade_id);

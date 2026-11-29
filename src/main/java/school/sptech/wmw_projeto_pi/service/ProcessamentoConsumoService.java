@@ -15,8 +15,13 @@ import school.sptech.wmw_projeto_pi.entity.ImportacaoLinha;
 import school.sptech.wmw_projeto_pi.entity.ImportacaoLinhaConsumo;
 import school.sptech.wmw_projeto_pi.entity.Produto;
 import school.sptech.wmw_projeto_pi.entity.Usuario;
+import school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum;
+import school.sptech.wmw_projeto_pi.enums.CategoriaAuditoriaEnum;
+import school.sptech.wmw_projeto_pi.enums.OrigemAuditoriaEnum;
+import school.sptech.wmw_projeto_pi.enums.OrigemRegistroEnum;
 import school.sptech.wmw_projeto_pi.enums.StatusImportacaoEnum;
 import school.sptech.wmw_projeto_pi.enums.StatusImportacaoLinhaEnum;
+import school.sptech.wmw_projeto_pi.enums.UnidadeMedidaEnum;
 import school.sptech.wmw_projeto_pi.exception.ImportacaoInvalidaException;
 import school.sptech.wmw_projeto_pi.mapper.ImportacaoMapper;
 import school.sptech.wmw_projeto_pi.repository.ImportacaoLinhaConsumoRepository;
@@ -25,9 +30,12 @@ import school.sptech.wmw_projeto_pi.repository.ImportacaoRepository;
 import school.sptech.wmw_projeto_pi.repository.ProdutoRepository;
 import school.sptech.wmw_projeto_pi.repository.UsuarioRepository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -39,6 +47,7 @@ public class ProcessamentoConsumoService {
     private final UsuarioRepository usuariosRepository;
     private final ConsumoService calculoConsumoService;
     private final EstoqueService estoqueService;
+    private final AuditoriaService auditoriaService;
 
     public ProcessamentoConsumoService(
             ImportacaoRepository lotesRepository,
@@ -47,7 +56,8 @@ public class ProcessamentoConsumoService {
             ProdutoRepository produtosRepository,
             UsuarioRepository usuariosRepository,
             ConsumoService calculoConsumoService,
-            EstoqueService estoqueService) {
+            EstoqueService estoqueService,
+            AuditoriaService auditoriaService) {
         this.lotesRepository = lotesRepository;
         this.linhasRepository = linhasRepository;
         this.consumosRepository = consumosRepository;
@@ -55,6 +65,7 @@ public class ProcessamentoConsumoService {
         this.usuariosRepository = usuariosRepository;
         this.calculoConsumoService = calculoConsumoService;
         this.estoqueService = estoqueService;
+        this.auditoriaService = auditoriaService;
     }
 
     public void prepararLinhaTxt(ImportacaoLinha linha, Integer produtoId, String nome, Integer quantidade) {
@@ -243,6 +254,35 @@ public class ProcessamentoConsumoService {
         if (lote.getStatus() != StatusImportacaoEnum.CONCLUIDO) {
             lote.setStatus(StatusImportacaoEnum.CONCLUIDO);
             lotesRepository.save(lote);
+
+            long processadas = linhasRepository.countByImportacaoIdAndStatus(
+                    loteId, StatusImportacaoLinhaEnum.PROCESSADA);
+            long invalidas = linhasRepository.countByImportacaoIdAndStatus(
+                    loteId, StatusImportacaoLinhaEnum.INVALIDA);
+
+            Map<String, Object> dadosAnteriores = new LinkedHashMap<>();
+            dadosAnteriores.put("status", StatusImportacaoEnum.PROCESSANDO.name());
+
+            Map<String, Object> dadosNovos = new LinkedHashMap<>();
+            dadosNovos.put("status", StatusImportacaoEnum.CONCLUIDO.name());
+            dadosNovos.put("importacao_id", loteId);
+            dadosNovos.put("origem", lote.getOrigem().name());
+            dadosNovos.put("processadas", processadas);
+            dadosNovos.put("invalidas", invalidas);
+            dadosNovos.put("insumos", resumoInsumosMovimentados(loteId));
+
+            auditoriaService.registrar(
+                    CategoriaAuditoriaEnum.IMPORTACAO,
+                    AcaoAuditoriaEnum.CONFIRMAR,
+                    "importacao",
+                    loteId,
+                    "Confirmação do registro " + loteId + ": "
+                            + processadas + " processada(s), " + invalidas + " inválida(s)",
+                    dadosAnteriores,
+                    dadosNovos,
+                    "status",
+                    origemAuditoria(lote.getOrigem())
+            );
         }
     }
 
@@ -332,6 +372,54 @@ public class ProcessamentoConsumoService {
             }
         }
 
+    }
+
+    private List<Map<String, Object>> resumoInsumosMovimentados(Long loteId) {
+        Map<Integer, Map<String, Object>> porInsumo = new LinkedHashMap<>();
+
+        for (ImportacaoLinha linha : linhasRepository.findByImportacaoIdOrderByNumeroLinhaAsc(loteId)) {
+            if (linha.getStatus() != StatusImportacaoLinhaEnum.PROCESSADA) {
+                continue;
+            }
+
+            for (ImportacaoLinhaConsumo consumo : consumosRepository.findByLinhaIdOrderByInsumoIdAsc(linha.getId())) {
+                Integer insumoId = consumo.getInsumo().getId();
+                BigDecimal efetivada = consumo.getQuantidadeEfetivada() == null
+                        ? BigDecimal.ZERO : consumo.getQuantidadeEfetivada();
+
+                Map<String, Object> item = porInsumo.get(insumoId);
+                if (item == null) {
+                    item = new LinkedHashMap<>();
+                    item.put("insumo_id", insumoId);
+                    item.put("insumo_nome", consumo.getInsumo().getNome());
+                    item.put("unidade_medida", unidadeParaTexto(consumo.getInsumo().getUnidadeMedida()));
+                    item.put("quantidade_efetivada", efetivada);
+                    porInsumo.put(insumoId, item);
+                } else {
+                    BigDecimal total = (BigDecimal) item.get("quantidade_efetivada");
+                    item.put("quantidade_efetivada", total.add(efetivada));
+                }
+            }
+        }
+
+        return new ArrayList<>(porInsumo.values());
+    }
+
+    private OrigemAuditoriaEnum origemAuditoria(OrigemRegistroEnum origem) {
+        return origem == OrigemRegistroEnum.MANUAL
+                ? OrigemAuditoriaEnum.MANUAL
+                : OrigemAuditoriaEnum.TXT;
+    }
+
+    private String unidadeParaTexto(UnidadeMedidaEnum unidadeMedida) {
+        if (unidadeMedida == UnidadeMedidaEnum.GRAMA) {
+            return "g";
+        }
+        if (unidadeMedida == UnidadeMedidaEnum.UNIDADE) {
+            return "un";
+        }
+
+        return null;
     }
 
     static String limitarTexto(String texto, Integer tamanhoMaximo) {
