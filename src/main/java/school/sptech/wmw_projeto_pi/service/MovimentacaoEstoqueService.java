@@ -6,8 +6,12 @@ import school.sptech.wmw_projeto_pi.entity.Insumo;
 import school.sptech.wmw_projeto_pi.entity.ImportacaoLinhaConsumo;
 import school.sptech.wmw_projeto_pi.entity.MovimentacaoEstoque;
 import school.sptech.wmw_projeto_pi.entity.Usuario;
+import school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum;
+import school.sptech.wmw_projeto_pi.enums.CategoriaAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.MotivoMovimentacaoEnum;
+import school.sptech.wmw_projeto_pi.enums.OrigemAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.TipoMovimentacaoEnum;
+import school.sptech.wmw_projeto_pi.enums.UnidadeMedidaEnum;
 import school.sptech.wmw_projeto_pi.exception.EstoqueInvalidoException;
 import school.sptech.wmw_projeto_pi.exception.InsumoDesativadoException;
 import school.sptech.wmw_projeto_pi.exception.InsumoNotFoundException;
@@ -17,18 +21,23 @@ import school.sptech.wmw_projeto_pi.repository.InsumoRepository;
 import school.sptech.wmw_projeto_pi.repository.MovimentacaoEstoqueRepository;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 public class MovimentacaoEstoqueService {
     private final InsumoRepository insumoRepository;
     private final MovimentacaoEstoqueRepository movimentacaoEstoqueRepository;
+    private final AuditoriaService auditoriaService;
     private final BigDecimal quantidadeMaximaEstoque = new BigDecimal("999999999.999");
 
     public MovimentacaoEstoqueService(InsumoRepository insumoRepository,
-                                     MovimentacaoEstoqueRepository movimentacaoEstoqueRepository) {
+                                      MovimentacaoEstoqueRepository movimentacaoEstoqueRepository,
+                                      AuditoriaService auditoriaService) {
         this.insumoRepository = insumoRepository;
         this.movimentacaoEstoqueRepository = movimentacaoEstoqueRepository;
+        this.auditoriaService = auditoriaService;
     }
 
     @Transactional
@@ -87,7 +96,8 @@ public class MovimentacaoEstoqueService {
             throw new SaldoInsumoInvalidoException();
         }
 
-        BigDecimal novoSaldo = insumo.getQuantidadeAtual().add(diferencaSaldo);
+        BigDecimal saldoAnterior = insumo.getQuantidadeAtual();
+        BigDecimal novoSaldo = saldoAnterior.add(diferencaSaldo);
         validarSaldo(novoSaldo, diferencaSaldo, saldoInicial);
 
         if (!saldoInicial && diferencaSaldo.signum() == 0) {
@@ -111,7 +121,93 @@ public class MovimentacaoEstoqueService {
         insumo.setQuantidadeAtual(novoSaldo);
         insumo.setUpdatedBy(usuario);
         insumoRepository.save(insumo);
-        return movimentacaoEstoqueRepository.save(movimentacao);
+
+        MovimentacaoEstoque movimentacaoSalva = movimentacaoEstoqueRepository.save(movimentacao);
+
+        registrarAuditoriaEstoque(insumo, movimentacaoSalva, saldoAnterior, novoSaldo);
+
+        return movimentacaoSalva;
+    }
+
+    private void registrarAuditoriaEstoque(Insumo insumo, MovimentacaoEstoque movimentacao,
+                                           BigDecimal saldoAnterior, BigDecimal saldoNovo) {
+        MotivoMovimentacaoEnum motivo = movimentacao.getMotivo();
+
+        if (motivo == MotivoMovimentacaoEnum.SALDO_INICIAL
+                || motivo == MotivoMovimentacaoEnum.CONSUMO_PRODUTO) {
+            return;
+        }
+
+        AcaoAuditoriaEnum acao = acaoParaMovimentacao(movimentacao.getTipo(), motivo);
+
+        Map<String, Object> dadosAnteriores = new LinkedHashMap<>();
+        dadosAnteriores.put("quantidade_atual", saldoAnterior);
+
+        Map<String, Object> dadosNovos = new LinkedHashMap<>();
+        dadosNovos.put("quantidade_atual", saldoNovo);
+        dadosNovos.put("movimentacao_id", movimentacao.getId());
+        dadosNovos.put("insumo_id", insumo.getId());
+        dadosNovos.put("insumo_nome", insumo.getNome());
+        dadosNovos.put("unidade_medida", unidadeParaTexto(insumo.getUnidadeMedida()));
+        dadosNovos.put("tipo", movimentacao.getTipo().name());
+        dadosNovos.put("motivo", motivo.name());
+        dadosNovos.put("quantidade", movimentacao.getQuantidade());
+        dadosNovos.put("observacao", movimentacao.getObservacao());
+
+        auditoriaService.registrar(
+                CategoriaAuditoriaEnum.ESTOQUE,
+                acao,
+                "movimentacao_estoque",
+                movimentacao.getId(),
+                descricaoMovimentacao(insumo, movimentacao, saldoAnterior, saldoNovo),
+                dadosAnteriores,
+                dadosNovos,
+                "quantidade_atual",
+                OrigemAuditoriaEnum.API
+        );
+    }
+
+    private AcaoAuditoriaEnum acaoParaMovimentacao(TipoMovimentacaoEnum tipo, MotivoMovimentacaoEnum motivo) {
+        if (motivo == MotivoMovimentacaoEnum.QUEBRA) {
+            return AcaoAuditoriaEnum.QUEBRA;
+        }
+        if (motivo == MotivoMovimentacaoEnum.AJUSTE) {
+            return AcaoAuditoriaEnum.AJUSTE;
+        }
+
+        return tipo == TipoMovimentacaoEnum.ENTRADA
+                ? AcaoAuditoriaEnum.ENTRADA
+                : AcaoAuditoriaEnum.SAIDA;
+    }
+
+    private String descricaoMovimentacao(Insumo insumo, MovimentacaoEstoque movimentacao,
+                                         BigDecimal saldoAnterior, BigDecimal saldoNovo) {
+        String unidade = unidadeParaTexto(insumo.getUnidadeMedida());
+        String quantidade = movimentacao.getQuantidade().toPlainString();
+        String saldos = " (saldo " + saldoAnterior.toPlainString()
+                + " -> " + saldoNovo.toPlainString() + ")";
+
+        if (movimentacao.getMotivo() == MotivoMovimentacaoEnum.AJUSTE) {
+            return "Ajuste de saldo do insumo " + insumo.getNome() + saldos;
+        }
+
+        String verbo = movimentacao.getMotivo() == MotivoMovimentacaoEnum.QUEBRA
+                ? "Quebra"
+                : (movimentacao.getTipo() == TipoMovimentacaoEnum.ENTRADA ? "Entrada" : "Saida");
+
+        return verbo + " de " + quantidade + " " + unidade
+                + " do insumo " + insumo.getNome() + saldos;
+    }
+
+    private String unidadeParaTexto(UnidadeMedidaEnum unidadeMedida) {
+        if (unidadeMedida == UnidadeMedidaEnum.GRAMA) {
+            return "g";
+        }
+        if (unidadeMedida == UnidadeMedidaEnum.UNIDADE) {
+            return "un";
+        }
+
+        return null;
     }
 
     private void validarSaldo(BigDecimal novoSaldo, BigDecimal diferencaSaldo, Boolean saldoInicial) {
