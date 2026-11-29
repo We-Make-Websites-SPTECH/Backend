@@ -67,8 +67,7 @@ public class InsumoController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> desativar(@PathVariable Integer id, @RequestHeader("Usuario-Id") Integer idUsuario) {
-        insumoService.validarUsuario(idUsuario);
-        insumoService.desativar(id);
+        insumoService.desativar(id, idUsuario);
 
         return ResponseEntity.status(204).build();
     }
