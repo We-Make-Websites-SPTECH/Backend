@@ -7,6 +7,7 @@ import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 
+// TODO: Configurar novamente, mas com a lib completa e adaptada
 @Configuration
 public class PasswordConfig {
     @Bean
