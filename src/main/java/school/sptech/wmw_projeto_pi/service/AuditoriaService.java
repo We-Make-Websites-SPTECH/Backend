@@ -12,6 +12,7 @@ import school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.CategoriaAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.OrigemAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.ResultadoAuditoriaEnum;
+import school.sptech.wmw_projeto_pi.exception.AuditoriaNotFoundException;
 import school.sptech.wmw_projeto_pi.repository.AuditoriaRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,6 +60,15 @@ public class AuditoriaService {
                 categoria,
                 busca == null || busca.isBlank() ? null : busca.trim()
         );
+    }
+
+    public Auditoria buscarPorId(Long id) {
+        if (id == null) {
+            throw new AuditoriaNotFoundException();
+        }
+
+        return auditoriaRepository.findById(id)
+                .orElseThrow(AuditoriaNotFoundException::new);
     }
 
     /**
