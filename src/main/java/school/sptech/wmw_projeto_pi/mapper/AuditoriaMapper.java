@@ -1,5 +1,6 @@
 package school.sptech.wmw_projeto_pi.mapper;
 
+import school.sptech.wmw_projeto_pi.dto.auditoria.AuditoriaDetalheResponseDto;
 import school.sptech.wmw_projeto_pi.dto.auditoria.AuditoriaResponseDto;
 import school.sptech.wmw_projeto_pi.entity.Auditoria;
 
@@ -37,5 +38,30 @@ public class AuditoriaMapper {
         }
 
         return auditoriasResponseDto;
+    }
+
+    public static AuditoriaDetalheResponseDto toDetalheResponseDto(Auditoria auditoriaEntity) {
+
+        if (auditoriaEntity == null) {
+            return null;
+        }
+
+        AuditoriaDetalheResponseDto detalhe = new AuditoriaDetalheResponseDto();
+
+        detalhe.setId(auditoriaEntity.getId());
+        detalhe.setDataHora(auditoriaEntity.getDataHora());
+        detalhe.setUsuarioNome(auditoriaEntity.getUsuarioNome());
+        detalhe.setCategoria(auditoriaEntity.getCategoria());
+        detalhe.setAcao(auditoriaEntity.getAcao());
+        detalhe.setEntidade(auditoriaEntity.getEntidade());
+        detalhe.setDescricao(auditoriaEntity.getDescricao());
+        detalhe.setCamposAlterados(auditoriaEntity.getCamposAlterados());
+        detalhe.setOrigem(auditoriaEntity.getOrigem());
+        detalhe.setResultado(auditoriaEntity.getResultado());
+        detalhe.setMotivoFalha(auditoriaEntity.getMotivoFalha());
+        detalhe.setDadosAnteriores(auditoriaEntity.getDadosAnteriores());
+        detalhe.setDadosNovos(auditoriaEntity.getDadosNovos());
+
+        return detalhe;
     }
 }
