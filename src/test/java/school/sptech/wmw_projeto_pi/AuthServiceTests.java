@@ -38,6 +38,19 @@ class AuthServiceTests {
         var usuario = repository.findByEmail(resposta.getEmail()).orElseThrow();
         assertNotEquals(cadastro.getSenha(), usuario.getSenha());
         assertTrue(encoder.matches(cadastro.getSenha(), usuario.getSenha()));
+        assertSame(usuario, usuario.getCreatedBy());
+        assertSame(usuario, usuario.getUpdatedBy());
+        verify(auditoria).registrar(
+                same(usuario),
+                eq(school.sptech.wmw_projeto_pi.enums.CategoriaAuditoriaEnum.USUARIO_PERMISSAO),
+                eq(school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum.CRIAR),
+                eq("usuario"), eq(1), anyString(), isNull(),
+                argThat(dados -> dados instanceof java.util.Map<?, ?> map
+                        && map.size() == 3
+                        && "Teste".equals(map.get("nome"))
+                        && "teste@example.com".equals(map.get("email"))
+                        && Boolean.TRUE.equals(map.get("ativo"))),
+                isNull());
         var login = new UsuarioLoginDTO();
         login.setEmail(" TESTE@EXAMPLE.COM ");
         login.setSenha(cadastro.getSenha());
