@@ -64,21 +64,58 @@ SET @usuario_id = 1;
 SET @operador_id = 2;
 SET @inativo_id = 3;
 
--- Cargo associado aos usuários de demonstração.
+-- Cargos do sistema: Administrador fixo e Funcionário para a operação.
 INSERT INTO cargo
 (id, nome, descricao)
 VALUES
-    (1, 'Administrador', 'Administração da pizzaria');
+    (1, 'Administrador', 'Administração da pizzaria'),
+    (2, 'Funcionário', 'Operação da pizzaria');
 
 SET @cargo_id = 1;
+SET @cargo_funcionario = 2;
 
--- Vínculos dos usuários com o cargo cadastrado.
+-- Permissões disponíveis para a matriz de cargos.
+INSERT INTO permissao
+(id, codigo, descricao)
+VALUES
+    (1, 'ESTOQUE_VISUALIZAR', 'Visualizar estoque'),
+    (2, 'ESTOQUE_MOVIMENTAR', 'Movimentar estoque'),
+    (3, 'CARDAPIO_GERENCIAR', 'Gerenciar cardápio'),
+    (4, 'VENDAS_REGISTRAR', 'Registrar vendas'),
+    (5, 'VENDAS_DESFAZER', 'Desfazer registros'),
+    (6, 'ALERTAS_GERENCIAR', 'Gerenciar alertas'),
+    (7, 'AUDITORIA_CONSULTAR', 'Consultar auditoria'),
+    (8, 'USUARIOS_GERENCIAR', 'Gerenciar usuários'),
+    (9, 'CARGOS_GERENCIAR', 'Gerenciar cargos e permissões');
+
+-- Vínculos dos usuários com os cargos: administrador e funcionário.
 INSERT INTO usuario_cargo
 (usuario_id, cargo_id, created_at, created_by)
 VALUES
     (@usuario_id, @cargo_id, @cadastro, @usuario_id),
-    (@operador_id, @cargo_id, @cadastro, @usuario_id),
-    (@inativo_id, @cargo_id, @cadastro, @usuario_id);
+    (@operador_id, @cargo_funcionario, @cadastro, @usuario_id),
+    (@inativo_id, @cargo_funcionario, @cadastro, @usuario_id);
+
+-- Administrador recebe todas as permissões; Funcionário recebe as operacionais.
+INSERT INTO permissao_cargo
+(permissao_id, cargo_id, created_at, created_by)
+VALUES
+    (1, @cargo_id, @cadastro, @usuario_id),
+    (2, @cargo_id, @cadastro, @usuario_id),
+    (3, @cargo_id, @cadastro, @usuario_id),
+    (4, @cargo_id, @cadastro, @usuario_id),
+    (5, @cargo_id, @cadastro, @usuario_id),
+    (6, @cargo_id, @cadastro, @usuario_id),
+    (7, @cargo_id, @cadastro, @usuario_id),
+    (8, @cargo_id, @cadastro, @usuario_id),
+    (9, @cargo_id, @cadastro, @usuario_id),
+    (1, @cargo_funcionario, @cadastro, @usuario_id),
+    (2, @cargo_funcionario, @cadastro, @usuario_id),
+    (3, @cargo_funcionario, @cadastro, @usuario_id),
+    (4, @cargo_funcionario, @cadastro, @usuario_id),
+    (5, @cargo_funcionario, @cadastro, @usuario_id),
+    (6, @cargo_funcionario, @cadastro, @usuario_id),
+    (7, @cargo_funcionario, @cadastro, @usuario_id);
 
 -- Insumos ativos e inativos, com saldos suficientes, baixos e zerados.
 -- Os saldos finais correspondem às entradas e saídas inseridas ao fim da carga.

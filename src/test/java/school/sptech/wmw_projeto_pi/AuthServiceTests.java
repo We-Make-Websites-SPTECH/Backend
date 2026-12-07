@@ -7,6 +7,7 @@ import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioCadastroDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioLoginDTO;
 import school.sptech.wmw_projeto_pi.entity.Usuario;
 import school.sptech.wmw_projeto_pi.exception.CredenciaisInvalidasException;
+import school.sptech.wmw_projeto_pi.repository.UsuarioCargoRepository;
 import school.sptech.wmw_projeto_pi.repository.UsuarioRepository;
 import school.sptech.wmw_projeto_pi.service.AuditoriaService;
 import school.sptech.wmw_projeto_pi.service.AuthService;
@@ -18,8 +19,9 @@ class AuthServiceTests {
     @Test
     void cadastroArmazenaHashELoginValidaCredenciais() {
         var repository = mock(UsuarioRepository.class);
+        var usuarioCargoRepository = mock(UsuarioCargoRepository.class);
         var encoder = new PasswordConfig().passwordEncoder();
-        var service = new AuthService(repository, encoder, mock(AuditoriaService.class));
+        var service = new AuthService(repository, usuarioCargoRepository, encoder, mock(AuditoriaService.class));
         when(repository.save(any(Usuario.class))).thenAnswer(invocation -> {
             Usuario usuario = invocation.getArgument(0);
             usuario.setId(1);
