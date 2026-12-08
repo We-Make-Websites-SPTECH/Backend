@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class CargoService {
@@ -130,7 +131,10 @@ public class CargoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe um cargo com este nome.");
         }
 
-        if (cargo.getNome().equals(nomeNovo) && Objects.equals(cargo.getDescricao(), descricaoNova)) {
+        boolean nomeMudou = !cargo.getNome().equals(nomeNovo);
+        boolean descricaoMudou = !Objects.equals(cargo.getDescricao(), descricaoNova);
+
+        if (!nomeMudou && !descricaoMudou) {
             return new CargoComPermissoesDto(cargo, carregarPermissoesDoCargo(cargo));
         }
 
@@ -153,7 +157,7 @@ public class CargoService {
                 "Cargo " + salvo.getNome() + " atualizado",
                 dadosAnteriores,
                 montarDadosCargo(salvo, permissoes),
-                "nome,descricao",
+                camposCargoAlterados(nomeMudou, descricaoMudou),
                 OrigemAuditoriaEnum.API
         );
 
@@ -175,6 +179,10 @@ public class CargoService {
 
         List<Permissao> permissoesAnteriores = carregarPermissoesDoCargo(cargo);
         List<Permissao> permissoesNovas = resolverPermissoes(dto.getPermissaoIds());
+
+        if (mesmasPermissoes(permissoesAnteriores, permissoesNovas)) {
+            return new CargoComPermissoesDto(cargo, permissoesAnteriores);
+        }
 
         permissaoCargoRepository.deleteByCargoId(cargo.getId());
         permissaoCargoRepository.flush();
@@ -290,6 +298,29 @@ public class CargoService {
                 .map(Permissao::getCodigo)
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+    }
+
+    private boolean mesmasPermissoes(List<Permissao> anteriores, List<Permissao> novas) {
+        Set<Integer> idsAnteriores = anteriores.stream()
+                .map(Permissao::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Integer> idsNovas = novas.stream()
+                .map(Permissao::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return idsAnteriores.equals(idsNovas);
+    }
+
+    private String camposCargoAlterados(boolean nomeMudou, boolean descricaoMudou) {
+        List<String> campos = new ArrayList<>();
+
+        if (nomeMudou) {
+            campos.add("nome");
+        }
+        if (descricaoMudou) {
+            campos.add("descricao");
+        }
+
+        return campos.isEmpty() ? null : String.join(",", campos);
     }
 
     private String descricaoNormalizada(String descricao) {

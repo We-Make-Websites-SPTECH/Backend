@@ -152,6 +152,7 @@ public class UsuarioService {
         Usuario administrador = autorizacaoService.exigirAdministrador(usuarioId);
         Usuario usuario = buscarUsuario(id);
 
+        String nomeNovo = dto.getNome().trim();
         String emailNovo = normalizarEmail(dto.getEmail());
         if (usuarioRepository.existsByEmailIgnoreCaseAndIdNot(emailNovo, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Este e-mail já está cadastrado.");
@@ -159,47 +160,76 @@ public class UsuarioService {
 
         List<Cargo> cargosNovos = resolverCargos(dto.getCargoIds());
         List<UsuarioCargo> vinculosAtuais = usuarioCargoRepository.findByUsuarioId(id);
-        List<UsuarioCargo> vinculosNovosSimulados = montarVinculos(usuario, cargosNovos, administrador);
 
-        if (perdeAdministrador(usuario, vinculosAtuais, cargosNovos)) {
+        boolean nomeMudou = !Objects.equals(usuario.getNome(), nomeNovo);
+        boolean emailMudou = !Objects.equals(usuario.getEmail(), emailNovo);
+        boolean senhaAlterada = dto.getSenha() != null && !dto.getSenha().isBlank();
+        boolean cargosMudaram = !mesmosCargos(vinculosAtuais, cargosNovos);
+        boolean perfilMudou = nomeMudou || emailMudou || cargosMudaram;
+
+        if (!perfilMudou && !senhaAlterada) {
+            return UsuarioAdminMapper.toResponseDto(usuario, vinculosAtuais);
+        }
+
+        if (cargosMudaram && perdeAdministrador(usuario, vinculosAtuais, cargosNovos)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Não é possível remover o último Administrador ativo."
             );
         }
 
-        Map<String, Object> dadosAnteriores = montarDadosUsuario(usuario, vinculosAtuais);
-        String nomeAnterior = usuario.getNome();
-        String emailAnterior = usuario.getEmail();
+        Map<String, Object> dadosAnteriores = perfilMudou
+                ? montarDadosUsuario(usuario, vinculosAtuais)
+                : null;
 
-        usuario.setNome(dto.getNome().trim());
-        usuario.setEmail(emailNovo);
-
-        boolean senhaAlterada = dto.getSenha() != null && !dto.getSenha().isBlank();
-        if (senhaAlterada) {
-            usuario.setSenha(passwordEncoder.encode(dto.getSenha()));
+        Usuario salvo = usuario;
+        if (nomeMudou || emailMudou || senhaAlterada) {
+            usuario.setNome(nomeNovo);
+            usuario.setEmail(emailNovo);
+            if (senhaAlterada) {
+                usuario.setSenha(passwordEncoder.encode(dto.getSenha()));
+            }
+            usuario.setUpdatedBy(administrador);
+            usuario.setUpdatedAt(LocalDateTime.now());
+            salvo = usuarioRepository.save(usuario);
         }
 
-        usuario.setUpdatedBy(administrador);
-        usuario.setUpdatedAt(LocalDateTime.now());
-        Usuario salvo = usuarioRepository.save(usuario);
+        List<UsuarioCargo> vinculosNovos = vinculosAtuais;
+        if (cargosMudaram) {
+            List<UsuarioCargo> vinculosNovosSimulados =
+                    montarVinculos(usuario, cargosNovos, administrador);
+            usuarioCargoRepository.deleteByUsuarioId(id);
+            usuarioCargoRepository.flush();
+            vinculosNovos = usuarioCargoRepository.saveAll(vinculosNovosSimulados);
+        }
 
-        usuarioCargoRepository.deleteByUsuarioId(id);
-        usuarioCargoRepository.flush();
-        List<UsuarioCargo> vinculosNovos = usuarioCargoRepository.saveAll(vinculosNovosSimulados);
+        if (perfilMudou) {
+            auditoriaService.registrar(
+                    CategoriaAuditoriaEnum.USUARIO_PERMISSAO,
+                    AcaoAuditoriaEnum.ATUALIZAR,
+                    ENTIDADE_USUARIO,
+                    salvo.getId(),
+                    "Usuário " + salvo.getNome() + " (" + salvo.getEmail() + ") atualizado",
+                    dadosAnteriores,
+                    montarDadosUsuario(salvo, vinculosNovos),
+                    camposPerfilAlterados(nomeMudou, emailMudou, cargosMudaram),
+                    OrigemAuditoriaEnum.API
+            );
+        }
 
-        auditoriaService.registrar(
-                CategoriaAuditoriaEnum.USUARIO_PERMISSAO,
-                AcaoAuditoriaEnum.ATUALIZAR,
-                ENTIDADE_USUARIO,
-                salvo.getId(),
-                "Usuário " + salvo.getNome() + " (" + salvo.getEmail() + ") atualizado",
-                dadosAnteriores,
-                montarDadosUsuario(salvo, vinculosNovos),
-                camposAlterados(nomeAnterior, salvo.getNome(), emailAnterior, salvo.getEmail(),
-                        vinculosAtuais, vinculosNovos, senhaAlterada),
-                OrigemAuditoriaEnum.API
-        );
+        if (senhaAlterada) {
+            auditoriaService.registrar(
+                    CategoriaAuditoriaEnum.USUARIO_PERMISSAO,
+                    AcaoAuditoriaEnum.ATUALIZAR,
+                    ENTIDADE_USUARIO,
+                    salvo.getId(),
+                    "Senha do usuário " + salvo.getNome() + " alterada",
+                    null,
+                    null,
+                    "senha",
+                    OrigemAuditoriaEnum.API
+            );
+        }
 
         return UsuarioAdminMapper.toResponseDto(salvo, vinculosNovos);
     }
@@ -392,32 +422,27 @@ public class UsuarioService {
         return dados;
     }
 
-    private String camposAlterados(String nomeAnterior, String nomeNovo,
-                                   String emailAnterior, String emailNovo,
-                                   List<UsuarioCargo> vinculosAnteriores,
-                                   List<UsuarioCargo> vinculosNovos,
-                                   boolean senhaAlterada) {
+    private boolean mesmosCargos(List<UsuarioCargo> vinculos, List<Cargo> cargos) {
+        Set<Integer> cargosAtuais = vinculos.stream()
+                .map(vinculo -> vinculo.getCargo().getId())
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Integer> cargosInformados = cargos.stream()
+                .map(Cargo::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        return cargosAtuais.equals(cargosInformados);
+    }
+
+    private String camposPerfilAlterados(boolean nomeMudou, boolean emailMudou, boolean cargosMudaram) {
         List<String> campos = new ArrayList<>();
 
-        if (!Objects.equals(nomeAnterior, nomeNovo)) {
+        if (nomeMudou) {
             campos.add("nome");
         }
-        if (!Objects.equals(emailAnterior, emailNovo)) {
+        if (emailMudou) {
             campos.add("email");
         }
-
-        Set<Integer> cargosAnteriores = vinculosAnteriores.stream()
-                .map(vinculo -> vinculo.getCargo().getId())
-                .collect(java.util.stream.Collectors.toSet());
-        Set<Integer> cargosNovos = vinculosNovos.stream()
-                .map(vinculo -> vinculo.getCargo().getId())
-                .collect(java.util.stream.Collectors.toSet());
-
-        if (!cargosAnteriores.equals(cargosNovos)) {
+        if (cargosMudaram) {
             campos.add("cargos");
-        }
-        if (senhaAlterada) {
-            campos.add("senha");
         }
 
         return campos.isEmpty() ? null : String.join(",", campos);
