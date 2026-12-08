@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class UsuarioServiceTests {
@@ -152,6 +153,30 @@ class UsuarioServiceTests {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+    }
+
+    @Test
+    void atualizaSenhaComHashCompativelEPreservaQuandoVazia() {
+        Usuario alvo = usuario(2, true);
+        Cargo funcionario = new Cargo(2, "Funcionário", "Operação");
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(alvo));
+        when(cargoRepository.findAllById(List.of(2))).thenReturn(List.of(funcionario));
+        when(usuarioCargoRepository.findByUsuarioId(2)).thenReturn(List.of());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(usuarioCargoRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        UsuarioRequestDtoUpdate dto = new UsuarioRequestDtoUpdate();
+        dto.setNome(alvo.getNome());
+        dto.setEmail(alvo.getEmail());
+        dto.setCargoIds(List.of(2));
+        dto.setSenha("NovaSenha123!");
+
+        service.atualizar(2, dto, 1);
+        assertTrue(passwordEncoder.matches("NovaSenha123!", alvo.getSenha()));
+        String hashNovo = alvo.getSenha();
+        dto.setSenha("");
+        service.atualizar(2, dto, 1);
+        assertEquals(hashNovo, alvo.getSenha());
+        verify(autorizacaoService, times(2)).exigirAdministrador(1);
     }
 
     private Usuario usuario(Integer id, boolean ativo) {

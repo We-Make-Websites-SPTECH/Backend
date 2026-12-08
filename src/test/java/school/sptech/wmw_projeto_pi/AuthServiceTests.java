@@ -11,6 +11,7 @@ import school.sptech.wmw_projeto_pi.repository.UsuarioCargoRepository;
 import school.sptech.wmw_projeto_pi.repository.UsuarioRepository;
 import school.sptech.wmw_projeto_pi.service.AuditoriaService;
 import school.sptech.wmw_projeto_pi.service.AuthService;
+import school.sptech.wmw_projeto_pi.service.EmailService;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -21,7 +22,7 @@ class AuthServiceTests {
         var repository = mock(UsuarioRepository.class);
         var usuarioCargoRepository = mock(UsuarioCargoRepository.class);
         var encoder = new PasswordConfig().passwordEncoder();
-        var service = new AuthService(repository, usuarioCargoRepository, encoder, mock(AuditoriaService.class));
+        var service = new AuthService(repository, usuarioCargoRepository, encoder, mock(AuditoriaService.class), mock(EmailService.class));
         when(repository.save(any(Usuario.class))).thenAnswer(invocation -> {
             Usuario usuario = invocation.getArgument(0);
             usuario.setId(1);
