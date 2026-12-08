@@ -204,3 +204,66 @@ O login retorna também os cargos do usuário, para o front-end esconder as tela
 9. `PUT /usuarios/{id}`
 10. `PATCH /usuarios/{id}/status`
 11. Repita um endpoint de gestão com `Usuario-Id: 2` para confirmar o `403`.
+
+
+## Solicitação de redefinição de senha
+
+O funcionário informa o e-mail cadastrado e o sistema notifica um destinatário fixo.
+O administrador confirma a identidade do funcionário e usa `PUT /usuarios/{id}`
+para cadastrar uma nova senha definitiva. A solicitação não altera a senha e não
+cria tokens, tabelas ou links de recuperação. O frontend ainda precisa integrar o fluxo.
+
+### Configuração local
+
+Preencha as variáveis `MAIL_*` do `.env.example` no `.env` local, ao lado do `pom.xml`,
+preservando as variáveis do banco. Reinicie o backend após alterar a configuração.
+
+- `MAIL_HOST=smtp.gmail.com` e `MAIL_PORT=587`: SMTP com STARTTLS obrigatório.
+- `MAIL_USERNAME`: conta Gmail que envia a notificação (conta 1).
+- `MAIL_PASSWORD`: senha de app dessa conta, não a senha normal. Configure localmente.
+- `MAIL_FROM`: o mesmo endereço da conta 1.
+- `MAIL_ADMIN_DESTINO`: sua segunda conta, que recebe como administrador. Não precisa fornecer a senha dela.
+
+O `.env` não deve ser versionado; compartilhe somente o exemplo sem credenciais.
+Sem configuração, os demais endpoints continuam disponíveis, mas tentativas de
+envio retornam `503`. Os timeouts de conexão, leitura e escrita SMTP são de 5 segundos cada.
+
+### Endpoint público
+
+```http
+POST /auth/solicitacoes-redefinicao
+Content-Type: application/json
+
+{"email":"funcionario@example.com"}
+```
+
+Não exige `Usuario-Id`. O endereço é normalizado antes da consulta.
+
+| Status | Significado |
+|---|---|
+| `204` | Solicitação processada, sem corpo. Só usuários ativos geram e-mail. |
+| `400` | E-mail vazio, inválido ou maior que 255 caracteres. |
+| `429` | Limite de solicitações atingido; aguardar 60 segundos. |
+| `503` | Configuração ou envio indisponível; mensagem genérica, sem detalhes SMTP. |
+
+No frontend, para `204`, exibir: “Se houver uma conta ativa associada a este e-mail,
+o administrador será notificado.” O e-mail contém apenas nome, e-mail e ID do cadastro,
+além das instruções para o administrador; nunca inclui senha ou hash.
+
+O limite de 60 segundos por e-mail também vale para contas inexistentes, inativas
+e tentativas com falha. O controle é atômico, local a uma instância e reinicia com a aplicação.
+A memória mantém no máximo 1000 endereços dentro da janela; ao atingir esse limite,
+novos pedidos recebem `429`. Isso é uma proteção básica para a demonstração, não
+substitui controle distribuído ou limitação por IP. O envio é síncrono; tempos de
+resposta e falhas SMTP ainda podem revelar diferenças entre contas existentes e inexistentes.
+
+### Validação e limitações
+
+Os testes usam JUnit, Mockito e Bean Validation, sem MockMvc e sem envio real de e-mail.
+Após configurar as contas, testar manualmente uma solicitação para um usuário ativo,
+conferir a caixa do administrador, alterar a senha pela edição de usuários e validar
+o login com a senha nova.
+
+A edição administrativa existente verifica o cargo pelo header `Usuario-Id`, mas
+esse header é informado pelo cliente e ainda não é vinculado a uma sessão/token autenticado.
+Essa limitação de identidade permanece; autenticação com sessão/JWT está fora desta entrega.

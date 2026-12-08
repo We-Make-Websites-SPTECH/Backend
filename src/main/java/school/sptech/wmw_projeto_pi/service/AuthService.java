@@ -1,9 +1,12 @@
 package school.sptech.wmw_projeto_pi.service;
 
+import java.time.Clock;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.http.HttpStatus;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import school.sptech.wmw_projeto_pi.dto.usuario.SolicitacaoRecuperacaoSenhaDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioCadastroDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioLoginDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioResponseDTO;
@@ -29,8 +33,25 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuditoriaService auditoriaService;
 
+    private final EmailService emailService;
+    private final Clock clock;
+    private final Map<String, Long> solicitacoesRecentes = new HashMap<>();
+    private static final long INTERVALO_MS = 60_000;
+    private static final int MAX_SOLICITACOES = 1000;
+
+    @Autowired
     public AuthService(UsuarioRepository usuarioRepository, UsuarioCargoRepository usuarioCargoRepository,
-                       PasswordEncoder passwordEncoder, AuditoriaService auditoriaService) {
+                       PasswordEncoder passwordEncoder, AuditoriaService auditoriaService,
+                       EmailService emailService) {
+        this(usuarioRepository, usuarioCargoRepository, passwordEncoder, auditoriaService,
+                emailService, Clock.systemUTC());
+    }
+
+    AuthService(UsuarioRepository usuarioRepository, UsuarioCargoRepository usuarioCargoRepository,
+                PasswordEncoder passwordEncoder, AuditoriaService auditoriaService,
+                EmailService emailService, Clock clock) {
+        this.emailService = emailService;
+        this.clock = clock;
         this.usuarioRepository = usuarioRepository;
         this.usuarioCargoRepository = usuarioCargoRepository;
         this.passwordEncoder = passwordEncoder;
@@ -97,6 +118,25 @@ public class AuthService {
 
         List<UsuarioCargo> vinculos = usuarioCargoRepository.findByUsuarioId(usuario.getId());
         return UsuarioResponseDTO.fromEntity(usuario, vinculos);
+    }
+
+    public void solicitarRedefinicao(SolicitacaoRecuperacaoSenhaDTO dto) {
+        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+        reservarSolicitacao(email);
+        usuarioRepository.findByEmail(email)
+                .filter(usuario -> Boolean.TRUE.equals(usuario.getAtivo()))
+                .ifPresent(emailService::notificarSolicitacaoRedefinicao);
+    }
+
+    private synchronized void reservarSolicitacao(String email) {
+        Long agora = clock.millis();
+        solicitacoesRecentes.entrySet().removeIf(entrada -> entrada.getValue() <= agora);
+        // Aplicado também a e-mails desconhecidos. A reserva é atômica e o envio fica fora do lock.
+        if (solicitacoesRecentes.containsKey(email) || solicitacoesRecentes.size() >= MAX_SOLICITACOES) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Aguarde 60 segundos antes de enviar outra solicitação.");
+        }
+        solicitacoesRecentes.put(email, agora + INTERVALO_MS);
     }
 
     private boolean senhaCorresponde(String senha, String hash) {

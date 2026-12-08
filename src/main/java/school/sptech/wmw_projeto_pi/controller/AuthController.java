@@ -1,6 +1,7 @@
 package school.sptech.wmw_projeto_pi.controller;
 
 import jakarta.validation.Valid;
+import school.sptech.wmw_projeto_pi.dto.usuario.SolicitacaoRecuperacaoSenhaDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,13 @@ public class AuthController {
         UsuarioResponseDTO resposta = authService.cadastrar(dto);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(resposta);
+    }
+
+    @PostMapping("/solicitacoes-redefinicao")
+    public ResponseEntity<Void> solicitarRedefinicao(
+            @Valid @RequestBody SolicitacaoRecuperacaoSenhaDTO dto) {
+        authService.solicitarRedefinicao(dto);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/login")
