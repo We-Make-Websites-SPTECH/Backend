@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -71,6 +72,13 @@ public class AuthService {
             );
         }
 
+
+        if (dto.getSenha().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A senha excede o limite de 72 bytes em UTF-8."
+            );
+        }
 
         Usuario usuario = new Usuario();
         usuario.setNome(dto.getNome().trim());

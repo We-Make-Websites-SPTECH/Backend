@@ -15,11 +15,15 @@ import java.time.LocalDateTime;
 public class Usuario {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer Id;
+    private Integer id;
+    @Column(nullable = false, length = 45)
     private String nome;
+    @Column(nullable = false, unique = true, length = 255)
     private String email;
+    @Column(nullable = false, length = 255)
     private String senha;
-    private Boolean ativo;
+    @Column(nullable = false)
+    private Boolean ativo = true;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -51,14 +55,14 @@ public class Usuario {
     }
 
     public Usuario(Integer id, String nome, String senha, Boolean ativo) {
-        Id = id;
+        this.id = id;
         this.nome = nome;
         this.senha = senha;
         this.ativo = ativo;
     }
 
     public Usuario(Integer id, String nome, String email, String senha, Boolean ativo) {
-        Id = id;
+        this.id = id;
         this.nome = nome;
         this.email = email;
         this.senha = senha;
@@ -66,11 +70,11 @@ public class Usuario {
     }
 
     public Integer getId() {
-        return Id;
+        return id;
     }
 
     public void setId(Integer id) {
-        Id = id;
+        this.id = id;
     }
 
     public String getNome() {
