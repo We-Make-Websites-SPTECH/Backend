@@ -1,6 +1,7 @@
 package school.sptech.wmw_projeto_pi.service;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,20 +15,24 @@ import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioCadastroDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioLoginDTO;
 import school.sptech.wmw_projeto_pi.dto.usuario.UsuarioResponseDTO;
 import school.sptech.wmw_projeto_pi.entity.Usuario;
+import school.sptech.wmw_projeto_pi.entity.UsuarioCargo;
 import school.sptech.wmw_projeto_pi.enums.AcaoAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.enums.CategoriaAuditoriaEnum;
 import school.sptech.wmw_projeto_pi.exception.CredenciaisInvalidasException;
+import school.sptech.wmw_projeto_pi.repository.UsuarioCargoRepository;
 import school.sptech.wmw_projeto_pi.repository.UsuarioRepository;
 
 @Service
 public class AuthService {
     private final UsuarioRepository usuarioRepository;
+    private final UsuarioCargoRepository usuarioCargoRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditoriaService auditoriaService;
 
-    public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
-                       AuditoriaService auditoriaService) {
+    public AuthService(UsuarioRepository usuarioRepository, UsuarioCargoRepository usuarioCargoRepository,
+                       PasswordEncoder passwordEncoder, AuditoriaService auditoriaService) {
         this.usuarioRepository = usuarioRepository;
+        this.usuarioCargoRepository = usuarioCargoRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditoriaService = auditoriaService;
     }
@@ -76,7 +81,7 @@ public class AuthService {
                 null
         );
 
-        return UsuarioResponseDTO.fromEntity(usuarioSalvo);
+        return UsuarioResponseDTO.fromEntity(usuarioSalvo, List.of());
     }
 
     public UsuarioResponseDTO login(UsuarioLoginDTO dto) {
@@ -90,7 +95,8 @@ public class AuthService {
             throw new CredenciaisInvalidasException();
         }
 
-        return UsuarioResponseDTO.fromEntity(usuario);
+        List<UsuarioCargo> vinculos = usuarioCargoRepository.findByUsuarioId(usuario.getId());
+        return UsuarioResponseDTO.fromEntity(usuario, vinculos);
     }
 
     private boolean senhaCorresponde(String senha, String hash) {
